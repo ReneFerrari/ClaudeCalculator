@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calculator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d14;
+      --surface: #16161f;
+      --surface2: #1e1e2e;
+      --border: rgba(255,255,255,0.07);
+      --accent: #7c6dff;
+      --accent2: #a78bfa;
+      --accent-glow: rgba(124, 109, 255, 0.35);
+      --text: #e2e8f0;
+      --text-dim: #64748b;
+      --text-muted: #94a3b8;
+      --btn-num: #1e1e2e;
+      --btn-num-hover: #272738;
+      --btn-op: #252535;
+      --btn-op-hover: #2e2e42;
+      --btn-fn: #1a1a2e;
+      --btn-fn-hover: #22223b;
+      --btn-accent: #7c6dff;
+      --btn-accent-hover: #6557e8;
+      --btn-clear: #2d1b1b;
+      --btn-clear-hover: #3d2020;
+      --error: #f87171;
+      --green: #34d399;
+      --radius: 14px;
+      --radius-sm: 9px;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      color: var(--text);
+      padding: 16px;
+    }
+
+    /* Ambient background blobs */
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(80px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::before {
+      width: 400px; height: 400px;
+      background: rgba(124, 109, 255, 0.12);
+      top: -100px; left: -100px;
+    }
+    body::after {
+      width: 350px; height: 350px;
+      background: rgba(167, 139, 250, 0.08);
+      bottom: -80px; right: -80px;
+    }
+
+    .calc-wrapper {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 400px;
+    }
+
+    .calculator {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 24px;
+      box-shadow:
+        0 32px 80px rgba(0,0,0,0.6),
+        0 0 0 1px rgba(255,255,255,0.04),
+        inset 0 1px 0 rgba(255,255,255,0.08);
+    }
+
+    /* ── Display ── */
+    .display {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px 14px;
+      margin-bottom: 20px;
+      min-height: 100px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+
+    .display-history {
+      font-size: 13px;
+      color: var(--text-dim);
+      min-height: 18px;
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .display-expression {
+      font-size: 15px;
+      color: var(--text-muted);
+      text-align: right;
+      min-height: 22px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin: 4px 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .display-main {
+      font-size: 36px;
+      font-weight: 300;
+      text-align: right;
+      line-height: 1;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.5px;
+      transition: color 0.15s;
+    }
+
+    .display-main.error { color: var(--error); font-size: 22px; }
+    .display-main.result { color: var(--accent2); }
+
+    /* ── Mode toggle ── */
+    .mode-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      gap: 8px;
+    }
+
+    .mode-toggle {
+      display: flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .mode-btn {
+      padding: 4px 12px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-dim);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      letter-spacing: 0.5px;
+      transition: all 0.2s;
+    }
+
+    .mode-btn.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 2px 8px var(--accent-glow);
+    }
+
+    .mode-label {
+      font-size: 11px;
+      color: var(--text-dim);
+      letter-spacing: 0.5px;
+      font-weight: 500;
+    }
+
+    /* ── Button grid ── */
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .btn {
+      position: relative;
+      border: none;
+      border-radius: var(--radius-sm);
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 0;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.1s, box-shadow 0.15s, background 0.15s;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      border: 1px solid transparent;
+    }
+
+    .btn:active { transform: scale(0.94); }
+
+    .btn-num {
+      background: var(--btn-num);
+      color: var(--text);
+      border-color: rgba(255,255,255,0.05);
+    }
+    .btn-num:hover { background: var(--btn-num-hover); border-color: rgba(255,255,255,0.09); }
+
+    .btn-op {
+      background: var(--btn-op);
+      color: var(--accent2);
+      border-color: rgba(124,109,255,0.15);
+      font-size: 18px;
+    }
+    .btn-op:hover { background: var(--btn-op-hover); border-color: rgba(124,109,255,0.25); }
+
+    .btn-fn {
+      background: var(--btn-fn);
+      color: #a0aec0;
+      font-size: 13px;
+      border-color: rgba(255,255,255,0.04);
+    }
+    .btn-fn:hover { background: var(--btn-fn-hover); color: var(--text); }
+
+    .btn-accent {
+      background: var(--btn-accent);
+      color: #fff;
+      font-size: 20px;
+      box-shadow: 0 4px 16px var(--accent-glow);
+      border-color: rgba(255,255,255,0.1);
+    }
+    .btn-accent:hover {
+      background: var(--btn-accent-hover);
+      box-shadow: 0 6px 24px var(--accent-glow);
+    }
+
+    .btn-clear {
+      background: var(--btn-clear);
+      color: var(--error);
+      border-color: rgba(248,113,113,0.15);
+    }
+    .btn-clear:hover { background: var(--btn-clear-hover); border-color: rgba(248,113,113,0.25); }
+
+    .btn-zero { grid-column: span 2; }
+
+    /* Ripple */
+    .btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: rgba(255,255,255,0.06);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .btn:hover::after { opacity: 1; }
+
+    /* Superscript labels */
+    .btn sup {
+      font-size: 9px;
+      vertical-align: super;
+      line-height: 0;
+    }
+
+    /* ── Divider ── */
+    .section-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 0;
+      grid-column: span 4;
+      border-radius: 1px;
+    }
+
+    /* ── Keyboard hint ── */
+    .hint {
+      text-align: center;
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-top: 16px;
+      letter-spacing: 0.3px;
+    }
+    .hint kbd {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 10px;
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body>
+<div class="calc-wrapper">
+  <div class="calculator">
+
+    <!-- Display -->
+    <div class="display">
+      <div class="display-history" id="history"></div>
+      <div class="display-expression" id="expression"></div>
+      <div class="display-main" id="output">0</div>
+    </div>
+
+    <!-- Angle mode -->
+    <div class="mode-bar">
+      <span class="mode-label">ANGLE</span>
+      <div class="mode-toggle">
+        <button class="mode-btn active" id="deg-btn" onclick="setMode('deg')">DEG</button>
+        <button class="mode-btn" id="rad-btn" onclick="setMode('rad')">RAD</button>
+      </div>
+    </div>
+
+    <!-- Buttons -->
+    <div class="btn-grid">
+
+      <!-- Row 1: scientific functions -->
+      <button class="btn btn-fn" onclick="inputFn('sin(')">sin</button>
+      <button class="btn btn-fn" onclick="inputFn('cos(')">cos</button>
+      <button class="btn btn-fn" onclick="inputFn('tan(')">tan</button>
+      <button class="btn btn-fn" onclick="inputFn('log(')">log</button>
+
+      <!-- Row 2: more functions -->
+      <button class="btn btn-fn" onclick="inputFn('asin(')">sin⁻¹</button>
+      <button class="btn btn-fn" onclick="inputFn('acos(')">cos⁻¹</button>
+      <button class="btn btn-fn" onclick="inputFn('atan(')">tan⁻¹</button>
+      <button class="btn btn-fn" onclick="inputFn('ln(')">ln</button>
+
+      <!-- Row 3: power / root / const -->
+      <button class="btn btn-fn" onclick="inputStr('^')">x<sup>y</sup></button>
+      <button class="btn btn-fn" onclick="inputFn('sqrt(')">√x</button>
+      <button class="btn btn-fn" onclick="inputFn('nthrt(')"><sup>n</sup>√x</button>
+      <button class="btn btn-fn" onclick="inputStr('pi')">π</button>
+
+      <div class="section-divider"></div>
+
+      <!-- Row 4: clear / backspace / percent / divide -->
+      <button class="btn btn-clear" onclick="clearAll()">AC</button>
+      <button class="btn btn-fn" onclick="backspace()">⌫</button>
+      <button class="btn btn-fn" onclick="inputStr('%')">%</button>
+      <button class="btn btn-op" onclick="inputStr('/')">÷</button>
+
+      <!-- Row 5: 7 8 9 × -->
+      <button class="btn btn-num" onclick="inputStr('7')">7</button>
+      <button class="btn btn-num" onclick="inputStr('8')">8</button>
+      <button class="btn btn-num" onclick="inputStr('9')">9</button>
+      <button class="btn btn-op" onclick="inputStr('*')">×</button>
+
+      <!-- Row 6: 4 5 6 − -->
+      <button class="btn btn-num" onclick="inputStr('4')">4</button>
+      <button class="btn btn-num" onclick="inputStr('5')">5</button>
+      <button class="btn btn-num" onclick="inputStr('6')">6</button>
+      <button class="btn btn-op" onclick="inputStr('-')">−</button>
+
+      <!-- Row 7: 1 2 3 + -->
+      <button class="btn btn-num" onclick="inputStr('1')">1</button>
+      <button class="btn btn-num" onclick="inputStr('2')">2</button>
+      <button class="btn btn-num" onclick="inputStr('3')">3</button>
+      <button class="btn btn-op" onclick="inputStr('+')">+</button>
+
+      <!-- Row 8: 0 . = -->
+      <button class="btn btn-num btn-zero" onclick="inputStr('0')">0</button>
+      <button class="btn btn-num" onclick="inputDot()">.</button>
+      <button class="btn btn-accent" onclick="calculate()">=</button>
+
+    </div>
+
+    <p class="hint">Keyboard supported &nbsp;·&nbsp; <kbd>Enter</kbd> = calculate &nbsp;·&nbsp; <kbd>Esc</kbd> = clear</p>
+  </div>
+</div>
+
+<script>
+  // ─── State ───────────────────────────────────────────────────────────────
+  let expr = '';          // raw input string
+  let lastResult = null;  // last computed value
+  let mode = 'deg';       // 'deg' | 'rad'
+  let justCalced = false; // true right after = was pressed
+
+  const outputEl    = document.getElementById('output');
+  const expressionEl = document.getElementById('expression');
+  const historyEl   = document.getElementById('history');
+
+  // ─── Angle mode ──────────────────────────────────────────────────────────
+  function setMode(m) {
+    mode = m;
+    document.getElementById('deg-btn').classList.toggle('active', m === 'deg');
+    document.getElementById('rad-btn').classList.toggle('active', m === 'rad');
+  }
+
+  // ─── Input helpers ───────────────────────────────────────────────────────
+  function inputStr(ch) {
+    const ops = ['+', '-', '*', '/', '^', '%'];
+    const isOp = ops.includes(ch);
+
+    if (justCalced) {
+      // After a calculation, operator continues with result; digit starts fresh
+      if (isOp) {
+        expr = formatNum(lastResult) + ch;
+      } else {
+        expr = ch;
+      }
+      justCalced = false;
+    } else {
+      // Prevent double operators (allow minus after another op for negation)
+      if (isOp && expr.length > 0) {
+        const last = expr[expr.length - 1];
+        if (['+', '*', '/', '^', '%'].includes(last)) {
+          expr = expr.slice(0, -1);
+        }
+      }
+      expr += ch;
+    }
+
+    render();
+  }
+
+  function inputFn(fn) {
+    if (justCalced) { expr = formatNum(lastResult); justCalced = false; }
+    expr += fn;
+    render();
+  }
+
+  function inputDot() {
+    if (justCalced) { expr = '0'; justCalced = false; }
+    // Find the last number token to check if it already has a dot
+    const lastNum = expr.match(/[\d.]*$/)[0];
+    if (lastNum.includes('.')) return;
+    expr += expr === '' || /[^0-9]$/.test(expr) ? '0.' : '.';
+    render();
+  }
+
+  function backspace() {
+    if (justCalced) { clearAll(); return; }
+    // Remove last character or full function name
+    const fnMatch = expr.match(/(sin\(|cos\(|tan\(|asin\(|acos\(|atan\(|sqrt\(|nthrt\(|log\(|ln\()$/);
+    if (fnMatch) {
+      expr = expr.slice(0, -fnMatch[0].length);
+    } else {
+      // handle multi-char tokens: 'pi'
+      if (expr.endsWith('pi')) { expr = expr.slice(0, -2); }
+      else { expr = expr.slice(0, -1); }
+    }
+    render();
+  }
+
+  function clearAll() {
+    expr = '';
+    lastResult = null;
+    justCalced = false;
+    historyEl.textContent = '';
+    expressionEl.textContent = '';
+    setOutput('0', '');
+  }
+
+  // ─── Rendering ───────────────────────────────────────────────────────────
+  function render() {
+    expressionEl.textContent = prettyExpr(expr);
+    const preview = tryEval(expr);
+    if (preview !== null && preview !== formatNum(parseFloat(expr))) {
+      setOutput(formatNum(preview), '');
+      outputEl.className = 'display-main';
+    } else {
+      setOutput(expr === '' ? '0' : prettyExpr(expr), '');
+      outputEl.className = 'display-main';
+    }
+  }
+
+  function prettyExpr(s) {
+    return s
+      .replace(/\*/g, '×')
+      .replace(/\//g, '÷')
+      .replace(/pi/g, 'π')
+      .replace(/sqrt\(/g, '√(')
+      .replace(/nthrt\(/g, 'ⁿ√(')
+      .replace(/asin\(/g, 'sin⁻¹(')
+      .replace(/acos\(/g, 'cos⁻¹(')
+      .replace(/atan\(/g, 'tan⁻¹(')
+      .replace(/-/g, '−');
+  }
+
+  function setOutput(val, cls) {
+    outputEl.textContent = val;
+    outputEl.className = 'display-main' + (cls ? ' ' + cls : '');
+  }
+
+  function formatNum(n) {
+    if (!isFinite(n)) return String(n);
+    // Up to 10 significant digits, no trailing zeros
+    const s = parseFloat(n.toPrecision(10)).toString();
+    return s;
+  }
+
+  // ─── Evaluation ──────────────────────────────────────────────────────────
+  function toRad(x) { return mode === 'deg' ? x * Math.PI / 180 : x; }
+  function fromRad(x) { return mode === 'deg' ? x * 180 / Math.PI : x; }
+
+  function safeEval(raw) {
+    // Transform the expression into JS-evaluable form
+    let s = raw.trim();
+    if (!s) return null;
+
+    s = s.replace(/pi/g, 'Math.PI');
+    s = s.replace(/e(?![a-z])/g, 'Math.E');
+
+    // Trig functions (operate in selected angle unit)
+    s = s.replace(/sin\(/g, '_sin(');
+    s = s.replace(/cos\(/g, '_cos(');
+    s = s.replace(/tan\(/g, '_tan(');
+    s = s.replace(/asin\(/g, '_asin(');
+    s = s.replace(/acos\(/g, '_acos(');
+    s = s.replace(/atan\(/g, '_atan(');
+    s = s.replace(/sqrt\(/g, 'Math.sqrt(');
+    s = s.replace(/log\(/g, 'Math.log10(');
+    s = s.replace(/ln\(/g, 'Math.log(');
+
+    // nthrt(n,x) → x^(1/n)
+    s = s.replace(/nthrt\(/g, '_nthrt(');
+
+    // Exponentiation: replace ^ with **
+    s = s.replace(/\^/g, '**');
+
+    // Percent: treat standalone % as /100 (simple)
+    s = s.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+
+    const _sin  = x => Math.sin(toRad(x));
+    const _cos  = x => Math.cos(toRad(x));
+    const _tan  = x => Math.tan(toRad(x));
+    const _asin = x => fromRad(Math.asin(x));
+    const _acos = x => fromRad(Math.acos(x));
+    const _atan = x => fromRad(Math.atan(x));
+    const _nthrt = (n, x) => Math.pow(x, 1 / n);
+
+    try {
+      // Only allow safe characters
+      if (/[^0-9+\-*/.(),_%\s_a-zA-Z]/.test(s)) return null;
+      // eslint-disable-next-line no-new-func
+      const fn = new Function(
+        '_sin','_cos','_tan','_asin','_acos','_atan','_nthrt',
+        'Math',
+        '"use strict"; return (' + s + ');'
+      );
+      const result = fn(_sin, _cos, _tan, _asin, _acos, _atan, _nthrt, Math);
+      if (typeof result !== 'number') return null;
+      return result;
+    } catch {
+      return null;
+    }
+  }
+
+  function tryEval(raw) {
+    // Try to evaluate, auto-closing unclosed parens
+    const open = (raw.match(/\(/g) || []).length;
+    const close = (raw.match(/\)/g) || []).length;
+    const padded = raw + ')'.repeat(Math.max(0, open - close));
+    return safeEval(padded);
+  }
+
+  function calculate() {
+    if (!expr) return;
+
+    const open = (expr.match(/\(/g) || []).length;
+    const close = (expr.match(/\)/g) || []).length;
+    const padded = expr + ')'.repeat(Math.max(0, open - close));
+
+    const result = safeEval(padded);
+
+    if (result === null || !isFinite(result)) {
+      const msg = result === null ? 'Syntax error' : (result === Infinity ? 'Infinity' : 'Undefined');
+      historyEl.textContent = '';
+      expressionEl.textContent = prettyExpr(expr);
+      setOutput(msg, 'error');
+      expr = '';
+      justCalced = false;
+      return;
+    }
+
+    historyEl.textContent = prettyExpr(padded) + ' =';
+    expressionEl.textContent = '';
+    lastResult = result;
+    justCalced = true;
+    expr = '';
+
+    const formatted = formatNum(result);
+    setOutput(formatted, 'result');
+  }
+
+  // ─── Keyboard support ────────────────────────────────────────────────────
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+
+    if (k >= '0' && k <= '9') { inputStr(k); return; }
+    if (k === '+') { inputStr('+'); return; }
+    if (k === '-') { inputStr('-'); return; }
+    if (k === '*') { inputStr('*'); return; }
+    if (k === '/') { e.preventDefault(); inputStr('/'); return; }
+    if (k === '^') { inputStr('^'); return; }
+    if (k === '%') { inputStr('%'); return; }
+    if (k === '.') { inputDot(); return; }
+    if (k === '(' ) { inputStr('('); return; }
+    if (k === ')' ) { inputStr(')'); return; }
+    if (k === 'Enter' || k === '=') { e.preventDefault(); calculate(); return; }
+    if (k === 'Backspace') { backspace(); return; }
+    if (k === 'Escape' || k === 'Delete') { clearAll(); return; }
+  });
+</script>
+</body>
+</html>
